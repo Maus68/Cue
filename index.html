@@ -5,7 +5,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Cue! – Toneeltekst Leerapp</title>
 <script>
-const APP_BUILD_ID = "v5.20261103.01";
+const APP_BUILD_ID = "v5.20261103.02";
 
 // Voorkom caching vanuit back-forward cache en schoont browser caches op
 window.addEventListener('pageshow', function (e) {
@@ -82,6 +82,19 @@ details{border:1px solid var(--border);background:var(--panel);border-radius:16p
 #cue-auth-modal,#cue-firebase-modal{position:fixed;inset:0;background:#03131fee;display:flex;align-items:center;justify-content:center;z-index:9999;padding:20px}
 #cue-auth-box,#cue-firebase-box{background:var(--panel);border:1px solid var(--border);border-radius:18px;padding:26px;max-width:390px;width:100%;box-shadow:0 8px 30px #0008;text-align:center}
 @media(max-width:650px){header{padding:24px 18px 12px}main{padding:12px 18px}.play-list{grid-template-columns:1fr;gap:12px}.play-tile{min-height:130px;padding:18px}.play-tile strong{font-size:22px;margin-top:10px}.toolbar button{flex:1 1 42%;font-size:14px}.card div{font-size:17px}.cue-nav button{width:33%}h1{font-size:25px}.grid{grid-template-columns:1fr}#role-voice-settings select{width:100%}}
+</style>
+<style id="cue-swipe-layout">
+/* Three swipeable pages, with practice controls always within reach. */
+.cue-pages{margin:0 0 22px;padding:6px 0 12px;border-bottom:1px solid var(--border)}
+.cue-page-tabs{display:flex;gap:6px}
+.cue-page-tabs button{flex:1;min-width:0;padding:9px 5px;font-size:14px;background:transparent;border-color:transparent;color:var(--muted)}
+.cue-page-tabs button[aria-selected="true"]{color:var(--yellow);background:var(--panel);border-color:var(--border)}
+.cue-page-hint{text-align:center;color:var(--muted);font-size:12px;margin:9px 0 0}
+.cue-nav{gap:8px;padding:10px 12px max(10px,env(safe-area-inset-bottom))}
+.cue-nav button{width:auto;flex:1;max-width:150px;min-width:0;min-height:52px;border:1px solid var(--border);background:#102b40;color:var(--text);font-size:14px;padding:8px 4px}
+.cue-nav #start{background:var(--yellow);color:#142132;border-color:var(--yellow)}
+.cue-nav #cue-stop{color:#ffb1b1}
+@media(prefers-reduced-motion:no-preference){.cue-view:not([hidden]){animation:cue-page-in .18s ease-out}@keyframes cue-page-in{from{opacity:.6;transform:translateX(var(--cue-page-offset,12px))}to{opacity:1;transform:translateX(0)}}}
 </style>
 </head>
 <body><div style="text-align:center;padding:7px;background:#071a29;border-bottom:1px solid var(--border);font-weight:800;display:flex;justify-content:center;align-items:center;gap:12px;font-size:12px;letter-spacing:1px"><span>Cue! · LEERAPP · VERSIE 5</span><button type="button" onclick="window.cueHardRefresh()" style="min-height:auto;padding:3px 10px;font-size:11px;border-radius:8px;background:#102b40;color:var(--yellow);border:1px solid var(--border);cursor:pointer" title="Haal de nieuwste versie op van de server">🔄 Ververs app</button></div><header><b>Cue! – Toneeltekst Leerapp</b><div>Met de gesproken teksten van alle tegenspelers</div></header>
@@ -580,6 +593,7 @@ window.addEventListener('cue-auth-success', async () => {
       help().textContent = 'Luisteren… kleine tekstafwijkingen mogen. Bij voldoende herkenning gaat Cue! na een pauze verder. Anders kun je op “Ik ben klaar” tikken.';
     } catch (_) { help().textContent = 'De microfoon start al. Klik op stop en probeer opnieuw.'; }
   };
+  window.addEventListener('cue-stop', stopListening);
   listenButton.onclick = () => listening ? stopListening() : startListening();
   function finishTurn() {
     stopListening();
@@ -680,6 +694,7 @@ window.cueVoiceForRole = function (role) {
   readScene = function () { stop(); previousReadScene(); };
   $('listen').addEventListener('click', stop);
   window.addEventListener('pagehide', stop);
+  window.addEventListener('cue-stop', stop);
 })();
 </script>
 
@@ -1404,7 +1419,7 @@ document.addEventListener('DOMContentLoaded',()=>{
      <div style="border-top:1px solid var(--border);padding-top:16px;margin-top:18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
        <div>
          <h3 style="margin:0 0 4px 0;font-size:15px">🔄 Versie & Cachebeheer</h3>
-         <p class="subtitle" style="font-size:12px;margin:0">Actieve build: <code>v5.20261103.01</code></p>
+         <p class="subtitle" style="font-size:12px;margin:0">Actieve build: <code>v5.20261103.02</code></p>
        </div>
        <button type="button" onclick="window.cueHardRefresh()" style="min-height:auto;padding:8px 16px;background:#17384c;border-color:var(--border);font-size:13px">Geforceerd verversen (cache omzeilen)</button>
      </div>
@@ -1520,17 +1535,108 @@ document.addEventListener('DOMContentLoaded',()=>{
  settings.innerHTML='<h1>Instellingen en scripts</h1><p class="subtitle">Pas je oefening aan of werk je toneeltekst bij.</p>';
  settings.append(options, editor, credsSection);
  home.appendChild(library);main.replaceChildren(home,practice,settings);
- const nav=document.createElement('nav');nav.className='cue-nav';nav.setAttribute('aria-label','Hoofdnavigatie');nav.innerHTML='<button data-view="cue-home">⌂ &nbsp; Mijn stukken</button><button data-view="cue-practice">▷ &nbsp; Oefenen</button><button data-view="cue-settings">⚙ &nbsp; Instellingen</button>';document.body.appendChild(nav);
- function show(id){
+ const pages = [home, practice, settings];
+ let activePage = 0;
+ const pageNavigation = document.createElement('nav');
+ pageNavigation.className = 'cue-pages';
+ pageNavigation.setAttribute('aria-label', 'Pagina’s');
+ pageNavigation.innerHTML = '<div class="cue-page-tabs" role="tablist" aria-label="App-pagina’s"><button type="button" role="tab" id="cue-tab-home" data-view="cue-home" aria-controls="cue-home">Mijn stukken</button><button type="button" role="tab" id="cue-tab-practice" data-view="cue-practice" aria-controls="cue-practice">Oefenen</button><button type="button" role="tab" id="cue-tab-settings" data-view="cue-settings" aria-controls="cue-settings">Instellingen</button></div><p class="cue-page-hint" aria-live="polite"></p>';
+ main.prepend(pageNavigation);
+ const tabs = [...pageNavigation.querySelectorAll('[role="tab"]')];
+ pages.forEach((page, index) => {
+   page.setAttribute('role', 'tabpanel');
+   page.setAttribute('aria-labelledby', tabs[index].id);
+ });
+ const controls = document.createElement('nav');
+ controls.className = 'cue-nav';
+ controls.setAttribute('aria-label', 'Oefenbediening');
+ const stopButton = document.createElement('button');
+ stopButton.type = 'button'; stopButton.id = 'cue-stop'; stopButton.textContent = '■ Stop';
+ const previousButton = $('prev'), startButton = $('start'), nextButton = $('next');
+ previousButton.textContent = '← Vorige'; startButton.textContent = '▶ Start'; nextButton.textContent = 'Volgende →';
+ previousButton.setAttribute('aria-label', 'Vorige repliek');
+ nextButton.setAttribute('aria-label', 'Volgende repliek');
+ controls.append(previousButton, startButton, stopButton, nextButton);
+ document.body.appendChild(controls);
+ function stopPractice() {
+   practicing = false;
+   window.dispatchEvent(new Event('cue-stop'));
+   window.speechSynthesis?.cancel();
+ }
+ stopButton.onclick = () => {
+   stopPractice();
+   $('status').textContent = 'Oefening gestopt. Tik op Start om opnieuw te beginnen.';
+ };
+ function updateControls() {
+   const hasScript = D.scenes.some(scene => scene.cards.length);
+   startButton.disabled = !hasScript;
+   previousButton.disabled = activePage !== 1 || !practicing;
+   nextButton.disabled = activePage !== 1 || !practicing;
+   stopButton.disabled = !hasScript;
+ }
+ const originalStart = startButton.onclick;
+ startButton.onclick = () => {
+   show('cue-practice');
+   originalStart();
+   updateControls();
+   if (practicing && $('auto-cues').checked) $('speak-cues').click();
+ };
+ stopButton.addEventListener('click', updateControls);
+ function show(id, focusTab = false){
+   const index = pages.findIndex(page => page.id === id);
+   if (index < 0) return;
+   if (activePage === 1 && index !== 1) stopPractice();
+   main.style.setProperty('--cue-page-offset', index < activePage ? '-12px' : '12px');
+   activePage = index;
    if(id==='cue-settings'){
      if(sInput) sInput.value = window.cueSecretKey || localStorage.getItem('cue_firebase_secret_key') || '';
      fillFirebaseConfigFields();
    }
-   [home,practice,settings].forEach(n=>n.hidden=n.id!==id);
-   nav.querySelectorAll('button').forEach(b=>{if(b.dataset.view===id)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
-   window.scrollTo(0,0)
+   pages.forEach(page => page.hidden = page.id !== id);
+   tabs.forEach((tab, i) => {
+     tab.setAttribute('aria-selected', String(i === index));
+     tab.tabIndex = i === index ? 0 : -1;
+   });
+   pageNavigation.querySelector('.cue-page-hint').textContent = 'Pagina ' + (index + 1) + ' van 3 · Swipe naar links of rechts';
+   updateControls();
+   if (focusTab) tabs[index].focus();
+   window.scrollTo(0,0);
  }
- nav.querySelectorAll('button').forEach(b=>b.onclick=()=>show(b.dataset.view));
+ tabs.forEach((tab, index) => {
+   tab.onclick = () => show(tab.dataset.view);
+   tab.onkeydown = event => {
+     let target;
+     if (event.key === 'ArrowRight') target = (index + 1) % pages.length;
+     if (event.key === 'ArrowLeft') target = (index + pages.length - 1) % pages.length;
+     if (event.key === 'Home') target = 0;
+     if (event.key === 'End') target = pages.length - 1;
+     if (target === undefined) return;
+     event.preventDefault(); show(pages[target].id, true);
+   };
+ });
+ let swipe = null;
+ const ignoresSwipe = target => target.closest('input,textarea,select,button,a,summary,pre,[contenteditable="true"],[role="slider"]');
+ main.addEventListener('touchstart', event => {
+   swipe = null;
+   if (event.touches.length !== 1 || ignoresSwipe(event.target)) return;
+   const touch = event.touches[0];
+   swipe = { x: touch.clientX, y: touch.clientY, time: Date.now(), page: activePage };
+ }, { passive: true });
+ main.addEventListener('touchend', event => {
+   const origin = swipe; swipe = null;
+   if (!origin || event.touches.length || event.changedTouches.length !== 1 || activePage !== origin.page) return;
+   if (window.getSelection()?.toString()) return;
+   const touch = event.changedTouches[0];
+   const dx = touch.clientX - origin.x, dy = touch.clientY - origin.y;
+   if (Date.now() - origin.time > 1000 || Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.7) return;
+   const target = activePage + (dx < 0 ? 1 : -1);
+   if (target >= 0 && target < pages.length) show(pages[target].id, true);
+ }, { passive: true });
+ main.addEventListener('touchcancel', () => { swipe = null; }, { passive: true });
+ // Keep the fixed controls in sync with existing practice and import actions.
+ main.addEventListener('click', updateControls);
+ main.addEventListener('change', updateControls);
+ window.addEventListener('cue-script-changed', updateControls);
  function tiles(){const list=document.getElementById('cue-play-list');list.replaceChildren();CUE_LIBRARY.scripts.forEach((script,i)=>{const b=document.createElement('button');b.className='play-tile';b.innerHTML='<div class="play-icon" aria-hidden="true">🎭</div><strong>'+esc(script.title)+'</strong><span>'+script.data.scenes.length+' scènes · '+script.data.roles.length+' rollen</span><em>Kies je rol en begin →</em>';b.onclick=()=>{const choice=document.getElementById('script-choice');choice.value=String(i);choice.dispatchEvent(new Event('change'));show('cue-practice')};list.appendChild(b)})}
  document.getElementById('cue-add-play').onclick=()=>{library.querySelector('details').open=true;library.scrollIntoView({behavior:'smooth'});document.getElementById('import-title').focus()};
  window.addEventListener('cue-script-changed',tiles);tiles();show('cue-home');
