@@ -5,7 +5,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Cue! – Toneeltekst Leerapp</title>
 <script>
-const APP_BUILD_ID = "v5.20261103.06";
+const APP_BUILD_ID = "v5.20261103.09";
 
 // Voorkom caching vanuit back-forward cache en schoont browser caches op
 window.addEventListener('pageshow', function (e) {
@@ -94,13 +94,14 @@ details{border:1px solid var(--border);background:var(--panel);border-radius:16p
 .cue-nav button{width:auto;flex:1;max-width:150px;min-width:0;min-height:52px;border:1px solid var(--border);background:#102b40;color:var(--text);font-size:14px;padding:8px 4px}
 .cue-nav #start{background:var(--yellow);color:#142132;border-color:var(--yellow)}
 .cue-nav #cue-stop{color:#ffb1b1}
-body{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
+body{padding-bottom:calc(215px + env(safe-area-inset-bottom))}
 .cue-nav{display:grid;grid-template-columns:repeat(4,minmax(0,150px));justify-content:center}
 .cue-nav button{width:100%;max-width:none;box-sizing:border-box}
 .cue-nav #reveal,.cue-nav #hide-text{grid-column:span 2;min-height:44px;color:var(--yellow)}
+.cue-nav #speak-cues{grid-column:1 / -1;min-height:44px}
 .repliek-feedback .speech-score{font-size:15px;line-height:1.5;font-weight:700;color:var(--green);margin:14px 0 0;padding-top:12px;border-top:1px solid var(--border)}
 .repliek-feedback .speech-score:empty{display:none}
-#out .card{scroll-margin-top:16px;scroll-margin-bottom:calc(160px + env(safe-area-inset-bottom))}
+#out .card{scroll-margin-top:16px;scroll-margin-bottom:calc(215px + env(safe-area-inset-bottom))}
 @media(prefers-reduced-motion:no-preference){.cue-view:not([hidden]){animation:cue-page-in .18s ease-out}@keyframes cue-page-in{from{opacity:.6;transform:translateX(var(--cue-page-offset,12px))}to{opacity:1;transform:translateX(0)}}}
 </style>
 </head>
@@ -337,6 +338,7 @@ let D = { roles: [], scenes: [] };
 let currentScriptIndex = 0;
 
 let si=0,pos=0,practicing=false,revealed=false;
+let cueRemainingFrom = null;
 const $=x=>document.getElementById(x);
 function esc(s){return s ? s.replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m])) : ''}
 function formatRepliek(text){
@@ -366,6 +368,7 @@ function resetSelectors() {
 }
 
 function readScene(){
+ cueRemainingFrom = null;
  practicing=false; revealed=false;
  $('out').innerHTML=cs().map((c,i)=>`<article class="card ${isMine(c)?'mine':''}" data-card-index="${i}">
  <b>${esc(c.role)}</b><div>${formatRepliek(c.text)}</div></article>`).join('');
@@ -389,6 +392,7 @@ function followCueCard(selector) {
  });
 }
 function render(){
+ cueRemainingFrom = null;
  let a=cs(); if(!a[pos])return;
  let h='';
  for(let i=0;i<pos;i++) {
@@ -411,6 +415,7 @@ function next(){
    const from=pos+1;
    readScene();
    pos=a.length;
+   cueRemainingFrom=from;
    $('status').textContent='Alle replieken van jouw rol in deze scène zijn geoefend.';
    window.dispatchEvent(new CustomEvent('cue-scene-tail',{detail:{from}}));
  }
@@ -680,6 +685,11 @@ window.cueVoiceForRole = function (role) {
     button.textContent = '🔊 Lees tegenspelers voor';
   }
   function playCues(startAt = null) {
+    if (!supported) {
+      $('status').textContent = 'Voorlezen is niet beschikbaar in deze browser.';
+      return;
+    }
+    if (!Number.isInteger(startAt) && Number.isInteger(cueRemainingFrom)) startAt = cueRemainingFrom;
     if (speaking) { stop(); return; }
     const cards = cs();
     let from = Number.isInteger(startAt) ? startAt : 0;
@@ -730,7 +740,7 @@ window.cueVoiceForRole = function (role) {
   }
   button.onclick = () => playCues();
   window.addEventListener('cue-scene-tail', event => {
-    if ($('auto-cues').checked) playCues(event.detail.from);
+    playCues(event.detail.from);
   });
   const previousRender = render;
   render = function () { stop(); previousRender(); };
@@ -1463,7 +1473,7 @@ document.addEventListener('DOMContentLoaded',()=>{
      <div style="border-top:1px solid var(--border);padding-top:16px;margin-top:18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
        <div>
          <h3 style="margin:0 0 4px 0;font-size:15px">🔄 Versie & Cachebeheer</h3>
-         <p class="subtitle" style="font-size:12px;margin:0">Actieve build: <code>v5.20261103.06</code></p>
+         <p class="subtitle" style="font-size:12px;margin:0">Actieve build: <code>v5.20261103.09</code></p>
        </div>
        <button type="button" onclick="window.cueHardRefresh()" style="min-height:auto;padding:8px 16px;background:#17384c;border-color:var(--border);font-size:13px">Geforceerd verversen (cache omzeilen)</button>
      </div>
@@ -1581,6 +1591,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  home.appendChild(library);main.replaceChildren(home,practice,settings);
  const pages = [home, practice, settings];
  let activePage = 0;
+ let pausedPractice = false;
  const pageNavigation = document.createElement('nav');
  pageNavigation.className = 'cue-pages';
  pageNavigation.setAttribute('aria-label', 'Pagina’s');
@@ -1591,6 +1602,34 @@ document.addEventListener('DOMContentLoaded',()=>{
    page.setAttribute('role', 'tabpanel');
    page.setAttribute('aria-labelledby', tabs[index].id);
  });
+ const jumpLabel = document.createElement('label');
+ jumpLabel.style.cssText = 'display:block;margin:16px 0';
+ jumpLabel.textContent = 'Ga naar jouw repliek';
+ const jumpChoice = document.createElement('select');
+ jumpChoice.id = 'cue-jump-reply';
+ jumpChoice.setAttribute('aria-label', 'Ga naar jouw repliek');
+ jumpLabel.appendChild(jumpChoice);
+ practice.querySelector('.practice-heading').after(jumpLabel);
+ function fillJumpChoices() {
+   jumpChoice.replaceChildren();
+   cs().forEach((card, index) => {
+     if (!isMine(card)) return;
+     const option = document.createElement('option');
+     option.value = String(index);
+     option.textContent = (jumpChoice.options.length + 1) + '. ' + card.text.replace(/\s+/g, ' ').slice(0, 100);
+     jumpChoice.appendChild(option);
+   });
+   jumpChoice.disabled = !jumpChoice.options.length;
+   if (cs()[pos] && isMine(cs()[pos])) jumpChoice.value = String(pos);
+ }
+ jumpChoice.onchange = () => {
+   const index = Number(jumpChoice.value);
+   if (!cs()[index] || !isMine(cs()[index])) return;
+   window.dispatchEvent(new Event('cue-stop'));
+   pos = index; practicing = true; revealed = false; pausedPractice = false;
+   render(); updateControls();
+   $('status').textContent = 'Repliek gekozen. Tik op Start voor voorlezen of ga verder met Volgende.';
+ };
  const controls = document.createElement('nav');
  controls.className = 'cue-nav';
  controls.setAttribute('aria-label', 'Oefenbediening');
@@ -1614,21 +1653,23 @@ document.addEventListener('DOMContentLoaded',()=>{
    if (hint) hint.textContent = 'Zeg je repliek uit het hoofd en toon daarna de tekst ter controle.';
  };
  controls.appendChild(hideTextButton);
+ controls.appendChild($('speak-cues'));
  document.body.appendChild(controls);
  function stopPractice() {
+   pausedPractice = practicing || pausedPractice;
    practicing = false;
    window.dispatchEvent(new Event('cue-stop'));
    window.speechSynthesis?.cancel();
  }
  stopButton.onclick = () => {
    stopPractice();
-   $('status').textContent = 'Oefening gestopt. Tik op Start om opnieuw te beginnen.';
+   $('status').textContent = 'Oefening gepauzeerd. Tik op Start om hier verder te gaan.';
  };
  function updateControls() {
    const hasScript = D.scenes.some(scene => scene.cards.length);
    startButton.disabled = !hasScript;
-   previousButton.disabled = activePage !== 1 || !practicing;
-   nextButton.disabled = activePage !== 1 || !practicing;
+   previousButton.disabled = activePage !== 1 || !(practicing || pausedPractice);
+   nextButton.disabled = activePage !== 1 || !(practicing || pausedPractice);
    $('reveal').disabled = activePage !== 1 || !practicing;
    hideTextButton.disabled = activePage !== 1 || !practicing;
    stopButton.disabled = !hasScript;
@@ -1636,11 +1677,24 @@ document.addEventListener('DOMContentLoaded',()=>{
  const originalStart = startButton.onclick;
  startButton.onclick = () => {
    show('cue-practice');
-   originalStart();
+   if ((practicing || pausedPractice) && cs()[pos] && isMine(cs()[pos])) {
+     practicing = true; render();
+   } else originalStart();
+   pausedPractice = false;
    updateControls();
    if (practicing && $('auto-cues').checked) $('speak-cues').click();
  };
  stopButton.addEventListener('click', updateControls);
+ previousButton.onclick = () => {
+   if (pausedPractice) practicing = true;
+   pausedPractice = false; prev(); updateControls();
+   if (practicing) jumpChoice.value = String(pos);
+ };
+ nextButton.onclick = () => {
+   if (pausedPractice) practicing = true;
+   pausedPractice = false; next(); updateControls();
+   if (practicing) jumpChoice.value = String(pos);
+ };
  function show(id, focusTab = false){
    const index = pages.findIndex(page => page.id === id);
    if (index < 0) return;
@@ -1694,7 +1748,14 @@ document.addEventListener('DOMContentLoaded',()=>{
  main.addEventListener('touchcancel', () => { swipe = null; }, { passive: true });
  // Keep the fixed controls in sync with existing practice and import actions.
  main.addEventListener('click', updateControls);
- main.addEventListener('change', updateControls);
+ main.addEventListener('change', event => {
+   if (event.target.id === 'role' || event.target.id === 'scene' || event.target.id === 'script-choice') {
+     pausedPractice = false; fillJumpChoices();
+   }
+   updateControls();
+ });
+ window.addEventListener('cue-script-changed', () => {pausedPractice = false; fillJumpChoices();});
+ fillJumpChoices();
  window.addEventListener('cue-script-changed', updateControls);
  window.addEventListener('cue-scene-tail', updateControls);
  function tiles(){const list=document.getElementById('cue-play-list');list.replaceChildren();CUE_LIBRARY.scripts.forEach((script,i)=>{const b=document.createElement('button');b.className='play-tile';b.innerHTML='<div class="play-icon" aria-hidden="true">🎭</div><strong>'+esc(script.title)+'</strong><span>'+script.data.scenes.length+' scènes · '+script.data.roles.length+' rollen</span><em>Kies je rol en begin →</em>';b.onclick=()=>{const choice=document.getElementById('script-choice');choice.value=String(i);choice.dispatchEvent(new Event('change'));show('cue-practice')};list.appendChild(b)})}
