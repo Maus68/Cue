@@ -5,7 +5,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Cue! – Toneeltekst Leerapp</title>
 <script>
-const APP_BUILD_ID = "v5.20261103.04";
+const APP_BUILD_ID = "v5.20261103.05";
 
 // Voorkom caching vanuit back-forward cache en schoont browser caches op
 window.addEventListener('pageshow', function (e) {
@@ -100,6 +100,7 @@ body{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 .cue-nav #reveal,.cue-nav #hide-text{grid-column:span 2;min-height:44px;color:var(--yellow)}
 .repliek-feedback .speech-score{font-size:15px;line-height:1.5;font-weight:700;color:var(--green);margin:14px 0 0;padding-top:12px;border-top:1px solid var(--border)}
 .repliek-feedback .speech-score:empty{display:none}
+#out .card{scroll-margin-top:16px;scroll-margin-bottom:calc(160px + env(safe-area-inset-bottom))}
 @media(prefers-reduced-motion:no-preference){.cue-view:not([hidden]){animation:cue-page-in .18s ease-out}@keyframes cue-page-in{from{opacity:.6;transform:translateX(var(--cue-page-offset,12px))}to{opacity:1;transform:translateX(0)}}}
 </style>
 </head>
@@ -366,7 +367,7 @@ function resetSelectors() {
 
 function readScene(){
  practicing=false; revealed=false;
- $('out').innerHTML=cs().map(c=>`<article class="card ${isMine(c)?'mine':''}">
+ $('out').innerHTML=cs().map((c,i)=>`<article class="card ${isMine(c)?'mine':''}" data-card-index="${i}">
  <b>${esc(c.role)}</b><div>${formatRepliek(c.text)}</div></article>`).join('');
  $('bar').style.width='0%'; $('status').textContent=$('scene').selectedOptions[0]?.text||'';
 }
@@ -375,12 +376,24 @@ function start(){
  if(i<0){$('out').innerHTML='<article class="card">Deze rol heeft geen repliek in deze scène.</article>';return}
  practicing=true; pos=i; revealed=false; render();
 }
+let cueScrollFrame = null;
+function followCueCard(selector) {
+ if(cueScrollFrame !== null) cancelAnimationFrame(cueScrollFrame);
+ cueScrollFrame = requestAnimationFrame(() => {
+   cueScrollFrame = null;
+   if($('cue-practice')?.hidden) return;
+   const card = $('out').querySelector(selector);
+   if(!card) return;
+   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+   card.scrollIntoView({behavior:reducedMotion?'instant':'smooth',block:'start'});
+ });
+}
 function render(){
  let a=cs(); if(!a[pos])return;
  let h='';
  for(let i=0;i<pos;i++) {
    let c=a[i];
-   h+=`<article class="card cue"><b>${esc(c.role)}</b><div>${formatRepliek(c.text)}</div></article>`;
+   h+=`<article class="card cue" data-card-index="${i}"><b>${esc(c.role)}</b><div>${formatRepliek(c.text)}</div></article>`;
  }
  let c=a[pos];
  h+=`<article class="card mine"><b>${esc(c.role)} — MIJN TEKST</b>
@@ -388,6 +401,7 @@ function render(){
  <small>${revealed?'':'Zeg je repliek uit het hoofd en toon daarna de tekst ter controle.'}</small><section class="repliek-feedback" aria-label="Tekstherkenning"></section></article>`;
  $('out').innerHTML=h;
  $('bar').style.width=((pos+1)/a.length*100)+'%';
+ followCueCard('.card.mine');
 }
 function next(){
  if(!practicing)return; let a=cs(),i=pos+1;
@@ -667,9 +681,9 @@ window.cueVoiceForRole = function (role) {
         if (isMine(cards[i])) { from = i + 1; break; }
       }
     }
-    const lines = cards.slice(from, practicing ? pos : cards.length)
+    const lines = cards.map((card, cardIndex) => ({...card, cardIndex})).slice(from, practicing ? pos : cards.length)
       .filter(card => !isMine(card))
-      .map(card => ({ role: card.role, text: card.text.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim() }))
+      .map(card => ({ role: card.role, cardIndex: card.cardIndex, text: card.text.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim() }))
       .filter(card => /[\p{L}\p{N}]/u.test(card.text));
     if (!lines.length) {
       $('status').textContent = 'Hier zijn geen replieken van tegenspelers om voor te lezen.';
@@ -686,11 +700,13 @@ window.cueVoiceForRole = function (role) {
       if (token !== generation) return;
       if (index >= lines.length) {
         stop();
+        if (practicing) followCueCard('.card.mine');
         $('status').textContent = practicing ? 'Jij bent aan de beurt. Zeg je repliek of start de spraakoefening.' : 'Voorlezen klaar.';
         window.dispatchEvent(new Event('cue-reading-finished'));
         return;
       }
       const utterance = new SpeechSynthesisUtterance(lines[index].text);
+      followCueCard('[data-card-index="' + lines[index].cardIndex + '"]');
       const selection = window.cueVoiceForRole(lines[index].role);
       utterance.lang = 'nl-NL';
       if (selection.voice) utterance.voice = selection.voice;
@@ -1436,7 +1452,7 @@ document.addEventListener('DOMContentLoaded',()=>{
      <div style="border-top:1px solid var(--border);padding-top:16px;margin-top:18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
        <div>
          <h3 style="margin:0 0 4px 0;font-size:15px">🔄 Versie & Cachebeheer</h3>
-         <p class="subtitle" style="font-size:12px;margin:0">Actieve build: <code>v5.20261103.04</code></p>
+         <p class="subtitle" style="font-size:12px;margin:0">Actieve build: <code>v5.20261103.05</code></p>
        </div>
        <button type="button" onclick="window.cueHardRefresh()" style="min-height:auto;padding:8px 16px;background:#17384c;border-color:var(--border);font-size:13px">Geforceerd verversen (cache omzeilen)</button>
      </div>
