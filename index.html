@@ -5,7 +5,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Cue! – Toneeltekst Leerapp</title>
 <script>
-const APP_BUILD_ID = "v5.20261023.1315";
+const APP_BUILD_ID = "v5.20261103.01";
 
 // Voorkom caching vanuit back-forward cache en schoont browser caches op
 window.addEventListener('pageshow', function (e) {
@@ -393,6 +393,7 @@ window.addEventListener('cue-auth-success', async () => {
     CUE_LIBRARY.scripts = [];
     snap.forEach(d => {
       const data = d.data();
+      if (data.deleted === true) return;
       CUE_LIBRARY.scripts.push({ id: d.id, title: data.title, data: data });
     });
 
@@ -1152,7 +1153,7 @@ window.cuePdfText = async function (buffer) {
     '<p>Gebruik per repliek <b>ROL: tekst</b> en voor scènegrenzen <b>Scène 1</b>, <b>Scène 2</b>, enzovoort.</p>' +
     '<button id="import-check">Controleer script</button><button id="import-add" disabled>Voeg gecontroleerd script toe aan Firebase</button>' +
     '<p id="import-status" aria-live="polite"></p><pre id="import-preview" style="white-space:pre-wrap;max-height:350px;overflow:auto"></pre></details>' +
-    '<p><button id="script-json">Download gekozen script als JSON</button></p>';
+    '<p><button id="script-json">Download gekozen script als JSON</button> <button type="button" id="script-delete" style="color:#ff9393">Verwijder gekozen script</button></p><p id="script-delete-status" role="status" aria-live="polite"></p>';
   host.insertBefore(panel, host.firstChild);
   const choice = $('script-choice'); let candidate = null, jsonCandidate = null;
 
@@ -1160,6 +1161,8 @@ window.cuePdfText = async function (buffer) {
     choice.innerHTML = '';
     CUE_LIBRARY.scripts.forEach((script, index) => choice.add(new Option(script.title, index)));
     choice.selectedIndex = currentScriptIndex;
+    $('script-delete').disabled = CUE_LIBRARY.scripts.length === 0;
+    $('script-json').disabled = CUE_LIBRARY.scripts.length === 0;
   }
 
   function switchScript(index) {
@@ -1252,6 +1255,53 @@ window.cuePdfText = async function (buffer) {
       } else {
         $('import-status').textContent = 'Fout bij opslaan in Firebase: ' + err.message;
       }
+    }
+  };
+
+
+  let deletingScript = false;
+  $('script-delete').onclick = async () => {
+    if (deletingScript) return;
+    const script = CUE_LIBRARY.scripts[currentScriptIndex];
+    if (!script) return;
+    const status = $('script-delete-status');
+    const key = window.cueSecretKey || localStorage.getItem('cue_firebase_secret_key') || '';
+    if (!key) {
+      status.textContent = 'Voer eerst het Firebase beheerderswachtwoord in om een script te verwijderen.';
+      window.showFirebaseSecretModal?.();
+      return;
+    }
+    if (!confirm('Wil je "' + script.title + '" definitief verwijderen voor alle gebruikers? Alle scènes, rollen en teksten worden verwijderd. Download eventueel eerst een JSON-back-up.')) return;
+    deletingScript = true;
+    $('script-delete').disabled = true;
+    choice.disabled = true;
+    status.textContent = 'Script verwijderen…';
+    try {
+      // Replace all script content with a marker using the existing secretKey write rules.
+      // Do not merge: the scenes, roles and voice settings must be removed from Firebase.
+      await window.cueFb.setDoc(window.cueFb.doc(window.cueDb, 'scripts', script.id), {
+        deleted: true, secretKey: key
+      });
+      const active = CUE_LIBRARY.scripts[currentScriptIndex];
+      CUE_LIBRARY.scripts = CUE_LIBRARY.scripts.filter(item => item.id !== script.id);
+      currentScriptIndex = Math.max(0, CUE_LIBRARY.scripts.findIndex(item => item.id === active?.id));
+      if (active?.id === script.id) {
+        window.speechSynthesis?.cancel();
+        D = CUE_LIBRARY.scripts[currentScriptIndex]?.data || { roles: [], scenes: [] };
+        si = 0; pos = 0; practicing = false; revealed = false;
+        resetSelectors();
+        readScene();
+      }
+      window.dispatchEvent(new Event('cue-script-changed'));
+      status.textContent = '“' + script.title + '” is verwijderd.';
+      if (!CUE_LIBRARY.scripts.length) $('status').textContent = 'Nog geen toneelstukken. Voeg een nieuw toneelstuk toe.';
+    } catch (error) {
+      status.textContent = 'Verwijderen is niet gelukt. Het script is behouden. ' +
+        (error.code === 'permission-denied' ? 'Controleer het Firebase beheerderswachtwoord en de schrijfrechten.' : error.message);
+    } finally {
+      deletingScript = false;
+      choice.disabled = false;
+      fillChoices();
     }
   };
 
@@ -1354,7 +1404,7 @@ document.addEventListener('DOMContentLoaded',()=>{
      <div style="border-top:1px solid var(--border);padding-top:16px;margin-top:18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
        <div>
          <h3 style="margin:0 0 4px 0;font-size:15px">🔄 Versie & Cachebeheer</h3>
-         <p class="subtitle" style="font-size:12px;margin:0">Actieve build: <code>v5.20261023.1315</code></p>
+         <p class="subtitle" style="font-size:12px;margin:0">Actieve build: <code>v5.20261103.01</code></p>
        </div>
        <button type="button" onclick="window.cueHardRefresh()" style="min-height:auto;padding:8px 16px;background:#17384c;border-color:var(--border);font-size:13px">Geforceerd verversen (cache omzeilen)</button>
      </div>
