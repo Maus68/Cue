@@ -5,7 +5,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Cue! – Toneeltekst Leerapp</title>
 <script>
-const APP_BUILD_ID = "v5.20261103.02";
+const APP_BUILD_ID = "v5.20261103.03";
 
 // Voorkom caching vanuit back-forward cache en schoont browser caches op
 window.addEventListener('pageshow', function (e) {
@@ -94,6 +94,12 @@ details{border:1px solid var(--border);background:var(--panel);border-radius:16p
 .cue-nav button{width:auto;flex:1;max-width:150px;min-width:0;min-height:52px;border:1px solid var(--border);background:#102b40;color:var(--text);font-size:14px;padding:8px 4px}
 .cue-nav #start{background:var(--yellow);color:#142132;border-color:var(--yellow)}
 .cue-nav #cue-stop{color:#ffb1b1}
+body{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
+.cue-nav{display:grid;grid-template-columns:repeat(4,minmax(0,150px));justify-content:center}
+.cue-nav button{width:100%;max-width:none;box-sizing:border-box}
+.cue-nav #reveal{grid-column:1 / -1;min-height:44px;color:var(--yellow)}
+.repliek-feedback .speech-score{font-size:15px;line-height:1.5;font-weight:700;color:var(--green);margin:14px 0 0;padding-top:12px;border-top:1px solid var(--border)}
+.repliek-feedback .speech-score:empty{display:none}
 @media(prefers-reduced-motion:no-preference){.cue-view:not([hidden]){animation:cue-page-in .18s ease-out}@keyframes cue-page-in{from{opacity:.6;transform:translateX(var(--cue-page-offset,12px))}to{opacity:1;transform:translateX(0)}}}
 </style>
 </head>
@@ -379,7 +385,7 @@ function render(){
  let c=a[pos];
  h+=`<article class="card mine"><b>${esc(c.role)} — MIJN TEKST</b>
  <div class="${revealed?'':'blur'}">${formatRepliek(c.text)}</div>
- <small>${revealed?'':'Zeg je repliek uit het hoofd en toon daarna de tekst ter controle.'}</small></article>`;
+ <small>${revealed?'':'Zeg je repliek uit het hoofd en toon daarna de tekst ter controle.'}</small><section class="repliek-feedback" aria-label="Tekstherkenning"></section></article>`;
  $('out').innerHTML=h;
  $('bar').style.width=((pos+1)/a.length*100)+'%';
 }
@@ -394,7 +400,13 @@ function prev(){
  if(i>=0){pos=i;revealed=false;render()}
 }
 $('read').onclick=readScene;$('start').onclick=start;$('next').onclick=next;$('prev').onclick=prev;
-$('reveal').onclick=()=>{if(practicing){revealed=true;render()}};
+$('reveal').onclick=()=>{
+ if(!practicing)return;
+ revealed=true;
+ const card=$('out').querySelector('.card.mine');
+ card?.querySelector('.blur')?.classList.remove('blur');
+ const hint=card?.querySelector('small');if(hint)hint.textContent='';
+};
 $('role').onchange=()=>practicing?start():readScene();
 $('scene').onchange=()=>{si=+$('scene').value;readScene()};
 
@@ -482,12 +494,13 @@ window.addEventListener('cue-auth-success', async () => {
   panel.id = 'speech-panel';
   panel.className = 'speech-panel' + (SpeechRecognition ? '' : ' unsupported');
   panel.innerHTML = SpeechRecognition
-    ? '<strong>Spraakoefening</strong><p id="speech-help">Start de oefening, zeg je verborgen repliek en vergelijk daarna de tekst.</p><p class="speech-live" id="speech-live" aria-live="polite"></p><p class="speech-score" id="speech-score"></p>'
+    ? '<strong>Spraakoefening</strong><p id="speech-help">Start de oefening, zeg je verborgen repliek en vergelijk daarna de tekst.</p><p class="speech-live" id="speech-live" aria-live="polite"></p><p class="speech-score" id="speech-score" role="status" aria-live="polite" aria-atomic="true"></p>'
     : '<strong>Spraakoefening niet beschikbaar</strong><p>Deze browser ondersteunt geen spraakherkenning. Open de app in een recente versie van Chrome of Edge.</p>';
   $('out').before(panel);
 
   const live = () => $('speech-live');
-  const score = () => $('speech-score');
+  const scoreElement = $('speech-score');
+  const score = () => scoreElement;
   const help = () => $('speech-help');
   const normalise = text => text
     .replace(/\([^)]*\)/g, ' ')
@@ -605,7 +618,11 @@ window.addEventListener('cue-auth-success', async () => {
   }
 
   const originalRender = render;
-  render = function () { stopListening(); originalRender(); resetFeedback(); };
+  render = function () {
+    stopListening(); originalRender(); resetFeedback();
+    const feedback = $('out').querySelector('.repliek-feedback');
+    if (feedback && scoreElement) feedback.appendChild(scoreElement);
+  };
   const originalReadScene = readScene;
   readScene = function () { stopListening(); originalReadScene(); resetFeedback(); };
 })();
@@ -1419,7 +1436,7 @@ document.addEventListener('DOMContentLoaded',()=>{
      <div style="border-top:1px solid var(--border);padding-top:16px;margin-top:18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
        <div>
          <h3 style="margin:0 0 4px 0;font-size:15px">🔄 Versie & Cachebeheer</h3>
-         <p class="subtitle" style="font-size:12px;margin:0">Actieve build: <code>v5.20261103.02</code></p>
+         <p class="subtitle" style="font-size:12px;margin:0">Actieve build: <code>v5.20261103.03</code></p>
        </div>
        <button type="button" onclick="window.cueHardRefresh()" style="min-height:auto;padding:8px 16px;background:#17384c;border-color:var(--border);font-size:13px">Geforceerd verversen (cache omzeilen)</button>
      </div>
@@ -1556,7 +1573,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  previousButton.textContent = '← Vorige'; startButton.textContent = '▶ Start'; nextButton.textContent = 'Volgende →';
  previousButton.setAttribute('aria-label', 'Vorige repliek');
  nextButton.setAttribute('aria-label', 'Volgende repliek');
- controls.append(previousButton, startButton, stopButton, nextButton);
+ controls.append(previousButton, startButton, stopButton, nextButton, $('reveal'));
  document.body.appendChild(controls);
  function stopPractice() {
    practicing = false;
@@ -1572,6 +1589,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    startButton.disabled = !hasScript;
    previousButton.disabled = activePage !== 1 || !practicing;
    nextButton.disabled = activePage !== 1 || !practicing;
+   $('reveal').disabled = activePage !== 1 || !practicing;
    stopButton.disabled = !hasScript;
  }
  const originalStart = startButton.onclick;
