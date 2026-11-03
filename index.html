@@ -5,7 +5,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Cue! – Toneeltekst Leerapp</title>
 <script>
-const APP_BUILD_ID = "v5.20261103.05";
+const APP_BUILD_ID = "v5.20261103.06";
 
 // Voorkom caching vanuit back-forward cache en schoont browser caches op
 window.addEventListener('pageshow', function (e) {
@@ -406,7 +406,14 @@ function render(){
 function next(){
  if(!practicing)return; let a=cs(),i=pos+1;
  while(i<a.length&&!isMine(a[i]))i++;
- if(i<a.length){pos=i;revealed=false;render()}else $('status').textContent='Alle replieken van jouw rol in deze scène zijn geoefend.';
+ if(i<a.length){pos=i;revealed=false;render()}
+ else {
+   const from=pos+1;
+   readScene();
+   pos=a.length;
+   $('status').textContent='Alle replieken van jouw rol in deze scène zijn geoefend.';
+   window.dispatchEvent(new CustomEvent('cue-scene-tail',{detail:{from}}));
+ }
 }
 function prev(){
  if(!practicing)return; let a=cs(),i=pos-1;
@@ -628,7 +635,7 @@ window.addEventListener('cue-auth-success', async () => {
     if (!autoCues.checked) return;
     const previousPosition = pos;
     next();
-    if (pos !== previousPosition) $('speak-cues').click();
+    if (pos !== previousPosition && practicing) $('speak-cues').click();
   }
 
   const originalRender = render;
@@ -672,11 +679,11 @@ window.cueVoiceForRole = function (role) {
     if (supported) window.speechSynthesis.cancel();
     button.textContent = '🔊 Lees tegenspelers voor';
   }
-  button.onclick = () => {
+  function playCues(startAt = null) {
     if (speaking) { stop(); return; }
     const cards = cs();
-    let from = 0;
-    if (practicing) {
+    let from = Number.isInteger(startAt) ? startAt : 0;
+    if (practicing && !Number.isInteger(startAt)) {
       for (let i = pos - 1; i >= 0; i--) {
         if (isMine(cards[i])) { from = i + 1; break; }
       }
@@ -720,7 +727,11 @@ window.cueVoiceForRole = function (role) {
       window.speechSynthesis.speak(utterance);
     }
     speak(0);
-  };
+  }
+  button.onclick = () => playCues();
+  window.addEventListener('cue-scene-tail', event => {
+    if ($('auto-cues').checked) playCues(event.detail.from);
+  });
   const previousRender = render;
   render = function () { stop(); previousRender(); };
   const previousReadScene = readScene;
@@ -1452,7 +1463,7 @@ document.addEventListener('DOMContentLoaded',()=>{
      <div style="border-top:1px solid var(--border);padding-top:16px;margin-top:18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
        <div>
          <h3 style="margin:0 0 4px 0;font-size:15px">🔄 Versie & Cachebeheer</h3>
-         <p class="subtitle" style="font-size:12px;margin:0">Actieve build: <code>v5.20261103.05</code></p>
+         <p class="subtitle" style="font-size:12px;margin:0">Actieve build: <code>v5.20261103.06</code></p>
        </div>
        <button type="button" onclick="window.cueHardRefresh()" style="min-height:auto;padding:8px 16px;background:#17384c;border-color:var(--border);font-size:13px">Geforceerd verversen (cache omzeilen)</button>
      </div>
@@ -1685,6 +1696,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  main.addEventListener('click', updateControls);
  main.addEventListener('change', updateControls);
  window.addEventListener('cue-script-changed', updateControls);
+ window.addEventListener('cue-scene-tail', updateControls);
  function tiles(){const list=document.getElementById('cue-play-list');list.replaceChildren();CUE_LIBRARY.scripts.forEach((script,i)=>{const b=document.createElement('button');b.className='play-tile';b.innerHTML='<div class="play-icon" aria-hidden="true">🎭</div><strong>'+esc(script.title)+'</strong><span>'+script.data.scenes.length+' scènes · '+script.data.roles.length+' rollen</span><em>Kies je rol en begin →</em>';b.onclick=()=>{const choice=document.getElementById('script-choice');choice.value=String(i);choice.dispatchEvent(new Event('change'));show('cue-practice')};list.appendChild(b)})}
  document.getElementById('cue-add-play').onclick=()=>{library.querySelector('details').open=true;library.scrollIntoView({behavior:'smooth'});document.getElementById('import-title').focus()};
  window.addEventListener('cue-script-changed',tiles);tiles();show('cue-home');
