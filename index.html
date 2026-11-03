@@ -5,7 +5,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Cue! – Toneeltekst Leerapp</title>
 <script>
-const APP_BUILD_ID = "v5.20261103.03";
+const APP_BUILD_ID = "v5.20261103.04";
 
 // Voorkom caching vanuit back-forward cache en schoont browser caches op
 window.addEventListener('pageshow', function (e) {
@@ -97,7 +97,7 @@ details{border:1px solid var(--border);background:var(--panel);border-radius:16p
 body{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 .cue-nav{display:grid;grid-template-columns:repeat(4,minmax(0,150px));justify-content:center}
 .cue-nav button{width:100%;max-width:none;box-sizing:border-box}
-.cue-nav #reveal{grid-column:1 / -1;min-height:44px;color:var(--yellow)}
+.cue-nav #reveal,.cue-nav #hide-text{grid-column:span 2;min-height:44px;color:var(--yellow)}
 .repliek-feedback .speech-score{font-size:15px;line-height:1.5;font-weight:700;color:var(--green);margin:14px 0 0;padding-top:12px;border-top:1px solid var(--border)}
 .repliek-feedback .speech-score:empty{display:none}
 @media(prefers-reduced-motion:no-preference){.cue-view:not([hidden]){animation:cue-page-in .18s ease-out}@keyframes cue-page-in{from{opacity:.6;transform:translateX(var(--cue-page-offset,12px))}to{opacity:1;transform:translateX(0)}}}
@@ -1436,7 +1436,7 @@ document.addEventListener('DOMContentLoaded',()=>{
      <div style="border-top:1px solid var(--border);padding-top:16px;margin-top:18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
        <div>
          <h3 style="margin:0 0 4px 0;font-size:15px">🔄 Versie & Cachebeheer</h3>
-         <p class="subtitle" style="font-size:12px;margin:0">Actieve build: <code>v5.20261103.03</code></p>
+         <p class="subtitle" style="font-size:12px;margin:0">Actieve build: <code>v5.20261103.04</code></p>
        </div>
        <button type="button" onclick="window.cueHardRefresh()" style="min-height:auto;padding:8px 16px;background:#17384c;border-color:var(--border);font-size:13px">Geforceerd verversen (cache omzeilen)</button>
      </div>
@@ -1574,6 +1574,19 @@ document.addEventListener('DOMContentLoaded',()=>{
  previousButton.setAttribute('aria-label', 'Vorige repliek');
  nextButton.setAttribute('aria-label', 'Volgende repliek');
  controls.append(previousButton, startButton, stopButton, nextButton, $('reveal'));
+ const hideTextButton = document.createElement('button');
+ hideTextButton.type = 'button';
+ hideTextButton.id = 'hide-text';
+ hideTextButton.textContent = 'Verberg mijn tekst';
+ hideTextButton.onclick = () => {
+   if (!practicing) return;
+   revealed = false;
+   const card = $('out').querySelector('.card.mine');
+   card?.querySelector('div')?.classList.add('blur');
+   const hint = card?.querySelector('small');
+   if (hint) hint.textContent = 'Zeg je repliek uit het hoofd en toon daarna de tekst ter controle.';
+ };
+ controls.appendChild(hideTextButton);
  document.body.appendChild(controls);
  function stopPractice() {
    practicing = false;
@@ -1590,6 +1603,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    previousButton.disabled = activePage !== 1 || !practicing;
    nextButton.disabled = activePage !== 1 || !practicing;
    $('reveal').disabled = activePage !== 1 || !practicing;
+   hideTextButton.disabled = activePage !== 1 || !practicing;
    stopButton.disabled = !hasScript;
  }
  const originalStart = startButton.onclick;
