@@ -678,6 +678,8 @@ window.cueVoiceForRole = function (role) {
   $('read').parentElement.appendChild(button);
   let generation = 0;
   let speaking = false;
+  let cueMode = 'all';
+  window.addEventListener('v5-cue-mode', event => { cueMode = event.detail; });
   function stop() {
     generation++;
     speaking = false;
@@ -698,10 +700,14 @@ window.cueVoiceForRole = function (role) {
         if (isMine(cards[i])) { from = i + 1; break; }
       }
     }
-    const lines = cards.map((card, cardIndex) => ({...card, cardIndex})).slice(from, practicing ? pos : cards.length)
+    const availableLines = cards.map((card, cardIndex) => ({...card, cardIndex})).slice(from, practicing ? pos : cards.length)
       .filter(card => !isMine(card))
       .map(card => ({ role: card.role, cardIndex: card.cardIndex, text: card.text.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim() }))
       .filter(card => /[\p{L}\p{N}]/u.test(card.text));
+    const limit = practicing && !Number.isInteger(startAt) && (cueMode === '1' || cueMode === '3')
+      ? Number(cueMode)
+      : availableLines.length;
+    const lines = limit ? availableLines.slice(-limit) : [];
     if (!lines.length) {
       $('status').textContent = 'Hier zijn geen replieken van tegenspelers om voor te lezen.';
       window.dispatchEvent(new Event('cue-reading-finished'));
